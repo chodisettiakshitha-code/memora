@@ -77,3 +77,80 @@ export const PageHeader: React.FC<{
     {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
   </div>
 );
+
+export const RetentionGauge: React.FC<{
+  value?: number | null;
+  size?: number;
+  label?: string;
+}> = ({ value, size = 56, label }) => {
+  const pct = value !== null && value !== undefined ? Math.max(0, Math.min(100, value)) : 0;
+  const strokeWidth = 5;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (pct / 100) * circumference;
+
+  const color =
+    value === null || value === undefined
+      ? "#94A3B8"
+      : pct < 55
+      ? "#E35D6A"
+      : pct < 75
+      ? "#E8A23A"
+      : "#16A37A";
+
+  return (
+    <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={strokeWidth}
+          className="text-slate-100 dark:text-slate-800"
+        />
+        {value !== null && value !== undefined ? (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            strokeLinecap="round"
+            className="transition-all duration-500"
+          />
+        ) : null}
+      </svg>
+      <span className="tabular-nums absolute text-[11px] font-bold text-slate-800 dark:text-slate-100">
+        {value !== null && value !== undefined ? `${Math.round(pct)}%` : label || "—"}
+      </span>
+    </div>
+  );
+};
+
+export const ConfidenceMeter: React.FC<{
+  confidence?: number | null;
+  uncertainty?: number | null;
+}> = ({ confidence, uncertainty }) => {
+  const confPct = confidence ? Math.round(confidence * 100) : 25;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[11px]">
+        <span className="text-slate-500">Model Confidence</span>
+        <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+          {confPct}% {uncertainty ? `(±${uncertainty}%)` : ""}
+        </span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        <div
+          className="h-full rounded-full bg-[#6558E8] transition-all duration-500"
+          style={{ width: `${Math.min(100, Math.max(8, confPct))}%` }}
+        />
+      </div>
+    </div>
+  );
+};

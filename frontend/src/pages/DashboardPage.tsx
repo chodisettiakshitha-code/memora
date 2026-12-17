@@ -25,7 +25,7 @@ import {
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { AppLayout } from "../components/Layout";
-import { EmptyState, PriorityBadge, RetentionBadge } from "../components/UI";
+import { EmptyState, PriorityBadge, RetentionBadge, RetentionGauge } from "../components/UI";
 
 interface DashboardData {
   summary: {
@@ -130,53 +130,85 @@ export const DashboardPage: React.FC = () => {
         <div className="space-y-6">
           {/* Summary Cards */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="memora-card p-5">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                <span>Overall Knowledge Retention</span>
-                <Brain className="h-4 w-4 text-[#6558E8]" />
+            <div className="memora-card-hover flex items-center justify-between gap-3 p-5">
+              <div>
+                <span className="text-xs font-medium text-slate-500">Overall Knowledge Retention</span>
+                <p className="tabular-nums mt-1.5 text-2xl font-bold text-slate-900 dark:text-white">
+                  {data.summary.overall_retention !== null
+                    ? `~${data.summary.overall_retention}%`
+                    : "Collecting data"}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {data.summary.overall_retention !== null
+                    ? "ML-estimated across calibrated topics"
+                    : "Take a baseline quiz to calibrate"}
+                </p>
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-                {data.summary.overall_retention !== null
-                  ? `~${data.summary.overall_retention}%`
-                  : "Collecting data"}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {data.summary.overall_retention !== null
-                  ? "ML-estimated across calibrated topics"
-                  : "Complete a baseline assessment to calibrate"}
-              </p>
+              <RetentionGauge value={data.summary.overall_retention} size={58} />
             </div>
 
-            <div className="memora-card p-5">
+            <div className="memora-card-hover p-5">
               <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                 <span>Topics Learned</span>
                 <BookOpen className="h-4 w-4 text-[#16A37A]" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              <p className="tabular-nums mt-2 text-2xl font-bold text-slate-900 dark:text-white">
                 {data.summary.topics_learned}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Confirmed in your learning history</p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div className="h-full rounded-full bg-[#16A37A]" style={{ width: "100%" }} />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">Confirmed in your learning history</p>
             </div>
 
-            <div className="memora-card p-5">
+            <div className="memora-card-hover p-5">
               <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                 <span>Topics at Risk</span>
                 <AlertTriangle className="h-4 w-4 text-[#E35D6A]" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-[#E35D6A]">{data.summary.topics_at_risk}</p>
-              <p className="mt-1 text-xs text-slate-500">Estimated retention below 70%</p>
+              <p className="tabular-nums mt-2 text-2xl font-bold text-[#E35D6A]">{data.summary.topics_at_risk}</p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-[#E35D6A]"
+                  style={{
+                    width: `${Math.min(100, (data.summary.topics_at_risk / Math.max(1, data.summary.topics_learned)) * 100)}%`,
+                  }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">Estimated retention below 70%</p>
             </div>
 
-            <div className="memora-card p-5">
+            <div className="memora-card-hover p-5">
               <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                 <span>Revisions Due Today</span>
                 <CalendarClock className="h-4 w-4 text-[#E8A23A]" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              <p className="tabular-nums mt-2 text-2xl font-bold text-slate-900 dark:text-white">
                 {data.summary.revisions_due_today}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Adaptive spaced recall tasks</p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-[#E8A23A]"
+                  style={{
+                    width: `${Math.min(100, (data.summary.revisions_due_today / Math.max(1, data.summary.topics_learned)) * 100)}%`,
+                  }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">Adaptive spaced recall tasks</p>
             </div>
+          </div>
+
+          {/* Quick Intelligence Strip */}
+          <div className="memora-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <Sparkles className="h-4 w-4 text-[#6558E8]" />
+              <span>
+                Explore deeper insights in <strong>Research Lab</strong>: Concept Dependency Graph, Explainable Risk, &amp; What-If Simulator.
+              </span>
+            </div>
+            <Link to="/research" className="inline-flex items-center gap-1 text-xs font-semibold text-[#6558E8] hover:underline">
+              Open Research Lab <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
 
           {/* Main Charts Row */}

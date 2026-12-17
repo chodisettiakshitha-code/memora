@@ -21,7 +21,7 @@ import {
 } from "recharts";
 import { apiRequest } from "../api/client";
 import { AppLayout } from "../components/Layout";
-import { RetentionBadge } from "../components/UI";
+import { ConfidenceMeter, RetentionBadge, RetentionGauge } from "../components/UI";
 
 export const TopicDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -288,23 +288,29 @@ export const TopicDetailsPage: React.FC = () => {
           {/* Right 4 cols: Next Action, Forgetting Risk XAI, Dependency Impact, Related Concepts, Timeline */}
         <div className="space-y-6 lg:col-span-4">
           {topic.forgetting_risk ? (
-            <div className="memora-card p-5">
+            <div className="memora-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">Forgetting Risk &amp; XAI</h3>
                 <span className="rounded-full bg-[#6558E8]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6558E8]">
                   {topic.forgetting_risk.risk_level}
                 </span>
               </div>
-              <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+              <div className="flex items-center gap-3 rounded-xl bg-slate-50/80 p-3 dark:bg-slate-800/40">
+                <RetentionGauge value={topic.current_retention} size={48} />
+                <div className="min-w-0 flex-1">
+                  <ConfidenceMeter
+                    confidence={topic.retention_confidence}
+                    uncertainty={topic.retention_uncertainty}
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 {topic.forgetting_risk.explainable_ai?.why_at_risk}
               </p>
-              <p className="mt-2 text-[11px] text-slate-500">
-                {topic.forgetting_risk.explainable_ai?.confidence_statement}
-              </p>
-              <p className="mt-1.5 text-[11px] italic text-slate-400">
+              <p className="text-[11px] italic text-slate-400">
                 {topic.forgetting_risk.explainable_ai?.measured_vs_predicted_note}
               </p>
-              <Link to="/research" className="mt-3 inline-block text-xs font-medium text-[#6558E8] hover:underline">
+              <Link to="/research" className="inline-block text-xs font-medium text-[#6558E8] hover:underline">
                 Open What-If Simulator &amp; Full XAI →
               </Link>
             </div>

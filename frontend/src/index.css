@@ -20,7 +20,38 @@
 }
 
 .memora-card {
-  @apply rounded-2xl border border-slate-200/80 bg-white shadow-card transition-colors dark:border-slate-800 dark:bg-slate-900/90;
+  @apply rounded-2xl border border-slate-200/80 bg-white shadow-card transition-all duration-200 dark:border-slate-800 dark:bg-slate-900/90;
+}
+
+.memora-card-hover {
+  @apply memora-card hover:-translate-y-0.5 hover:border-[#6558E8]/35 hover:shadow-elevated;
+}
+
+.memora-dot-grid {
+  background-image: radial-gradient(rgba(101, 88, 232, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.dark .memora-dot-grid {
+  background-image: radial-gradient(rgba(139, 156, 246, 0.12) 1px, transparent 1px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
 }
 
 .memora-input {

@@ -29,7 +29,7 @@ import {
 import { apiRequest } from "../api/client";
 import { ConceptGraphSVG } from "../components/ConceptGraphSVG";
 import { AppLayout } from "../components/Layout";
-import { PageHeader, RetentionBadge } from "../components/UI";
+import { ConfidenceMeter, PageHeader, RetentionBadge, RetentionGauge } from "../components/UI";
 import { Subject, TopicItem } from "../types";
 
 type TabKey = "risk" | "graph" | "simulator" | "models" | "experiment";
@@ -283,6 +283,38 @@ export const ResearchLabPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Prediction Confidence Visualization */}
+              {riskItems.length > 0 ? (
+                <div className="memora-card p-6">
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-base font-semibold">Prediction Confidence &amp; Uncertainty Visualization</h2>
+                      <p className="text-xs text-slate-500">
+                        Comparing model confidence (%) and uncertainty margin (±%) across your topics
+                      </p>
+                    </div>
+                  </div>
+                  <div className="h-56">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={riskItems.slice(0, 8).map((r: any) => ({
+                          name: r.topic_name.length > 18 ? `${r.topic_name.slice(0, 17)}…` : r.topic_name,
+                          confidence_pct: Math.round((r.model_confidence || 0.25) * 100),
+                          uncertainty_pct: r.uncertainty_band || 20,
+                        }))}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" opacity={0.5} />
+                        <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Bar dataKey="confidence_pct" name="Model Confidence %" fill="#16A37A" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="uncertainty_pct" name="Uncertainty (±%)" fill="#E8A23A" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              ) : null}
+
               {/* Explainable AI Cards */}
               <div className="space-y-4">
                 <h2 className="text-base font-semibold">Explainable AI (XAI) — Topic Risk Breakdown</h2>
@@ -307,13 +339,19 @@ export const ResearchLabPage: React.FC = () => {
                           </Link>
                         </div>
 
-                        <div className="text-right text-xs">
-                          <p className="font-semibold text-slate-800 dark:text-slate-100">
-                            Measured Last Quiz: {item.measured_performance ? `${item.measured_performance.latest_score}%` : "Not assessed"}
-                          </p>
-                          <p className="text-slate-500">
-                            Predicted Retention: {item.predicted_retention !== null ? `~${item.predicted_retention}% (±${item.uncertainty_band}%)` : "Collecting data"}
-                          </p>
+                        <div className="flex items-center gap-4 text-right text-xs">
+                          <div className="w-36 hidden sm:block">
+                            <ConfidenceMeter confidence={item.model_confidence} uncertainty={item.uncertainty_band} />
+                          </div>
+                          <div>
+                            <p className="font-semibold text-slate-800 dark:text-slate-100">
+                              Measured Last Quiz: {item.measured_performance ? `${item.measured_performance.latest_score}%` : "Not assessed"}
+                            </p>
+                            <p className="text-slate-500">
+                              Predicted Retention: {item.predicted_retention !== null ? `~${item.predicted_retention}% (±${item.uncertainty_band}%)` : "Collecting data"}
+                            </p>
+                          </div>
+                          <RetentionGauge value={item.predicted_retention} size={46} />
                         </div>
                       </div>
 
