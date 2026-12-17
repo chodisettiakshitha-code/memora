@@ -4,10 +4,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 from sqlalchemy.orm import Session
+
+try:
+    from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    HAS_SKLEARN = True
+except ImportError:
+    HAS_SKLEARN = False
 
 from app.models import Assessment, LearningSession, RetentionRecord, RevisionSchedule, Topic
 
@@ -190,6 +195,90 @@ def _extract_feature_vector(
     }
 
 
+class _NumpyRidgeRegressor:
+    """Weighted Ridge regression in pure NumPy for serverless environments."""
+
+    def __init__(self, alpha: float = 1.5):
+        self.alpha = alpha
+        self.mean_ = None
+        self.scale_ = None
+        self.coef_ = None
+        self.intercept_ = 0.0
+
+    def fit(self, X: np.ndarray, y: np.ndarray, sample_weight: Optional[np.ndarray] = None):
+        X = np.asarray(X, dtype=float)
+        y = np.asarray(y, dtype=float)
+        w = np.ones(len(y), dtype=float) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+        w_sqrt = np.sqrt(w)[:, None]
+
+        self.mean_ = np.mean(X, axis=0)
+        self.scale_ = np.std(X, axis=0)
+        self.scale_[self.scale_ < 1e-6] = 1.0
+        Xs = (X - self.mean_) / self.scale_
+
+        Xw = Xs * w_sqrt
+        yw = y * np.sqrt(w)
+        n_features = Xs.shape[1]
+        A = Xw.T @ Xw + self.alpha * np.eye(n_features)
+        b = Xw.T @ yw
+        self.coef_ = np.linalg.solve(A, b)
+        self.intercept_ = float(np.average(y - Xs @ self.coef_, weights=w))
+        return self
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        Xs = (np.asarray(X, dtype=float) - self.mean_) / self.scale_
+        return Xs @ self.coef_ + self.intercept_
+
+
+class _NumpyBoostedStumps:
+    """Lightweight weighted gradient-boosted decision stumps in pure NumPy."""
+
+    def __init__(self, n_estimators: int = 35, lr: float = 0.12):
+        self.n_estimators = n_estimators
+        self.lr = lr
+        self.base_ = 60.0
+        self.stumps_: List[tuple[int, float, float, float]] = []
+
+    def fit(self, X: np.ndarray, y: np.ndarray, sample_weight: Optional[np.ndarray] = None):
+        X = np.asarray(X, dtype=float)
+        y = np.asarray(y, dtype=float)
+        w = np.ones(len(y), dtype=float) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+        self.base_ = float(np.average(y, weights=w))
+        pred = np.full(len(y), self.base_, dtype=float)
+        self.stumps_ = []
+
+        for _ in range(self.n_estimators):
+            res = y - pred
+            best = (0, 0.0, 0.0, 0.0, float("inf"))
+            for col in range(X.shape[1]):
+                vals = np.quantile(X[:, col], [0.25, 0.5, 0.75])
+                for thr in vals:
+                    left = X[:, col] <= thr
+                    right = ~left
+                    if not np.any(left) or not np.any(right):
+                        continue
+                    lv = float(np.average(res[left], weights=w[left]))
+                    rv = float(np.average(res[right], weights=w[right]))
+                    err = float(np.sum(w[left] * (res[left] - lv) ** 2) + np.sum(w[right] * (res[right] - rv) ** 2))
+                    if err < best[4]:
+                        best = (col, float(thr), lv, rv, err)
+            col, thr, lv, rv, _ = best
+            self.stumps_.append((col, thr, lv, rv))
+            mask = X[:, col] <= thr
+            pred[mask] += self.lr * lv
+            pred[~mask] += self.lr * rv
+        return self
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        X = np.asarray(X, dtype=float)
+        out = np.full(X.shape[0], self.base_, dtype=float)
+        for col, thr, lv, rv in self.stumps_:
+            mask = X[:, col] <= thr
+            out[mask] += self.lr * lv
+            out[~mask] += self.lr * rv
+        return out
+
+
 def _train_student_ml_models(db: Session, user_id: int) -> Dict[str, Any]:
     """
     Build personalized Scikit-learn models (GradientBoostingRegressor + RandomForestRegressor)
@@ -252,17 +341,20 @@ def _train_student_ml_models(db: Session, user_id: int) -> Dict[str, Any]:
         sample_weights = np.ones(len(_PRIOR_Y))
         mode = "collecting_learning_data"
 
-    gbr = Pipeline([
-        ("scaler", StandardScaler()),
-        ("model", GradientBoostingRegressor(n_estimators=80, max_depth=3, learning_rate=0.07, random_state=42)),
-    ])
-    rf = Pipeline([
-        ("scaler", StandardScaler()),
-        ("model", RandomForestRegressor(n_estimators=80, max_depth=6, random_state=42)),
-    ])
-
-    gbr.fit(X_train, y_train, model__sample_weight=sample_weights)
-    rf.fit(X_train, y_train, model__sample_weight=sample_weights)
+    if HAS_SKLEARN:
+        gbr = Pipeline([
+            ("scaler", StandardScaler()),
+            ("model", GradientBoostingRegressor(n_estimators=80, max_depth=3, learning_rate=0.07, random_state=42)),
+        ])
+        rf = Pipeline([
+            ("scaler", StandardScaler()),
+            ("model", RandomForestRegressor(n_estimators=80, max_depth=6, random_state=42)),
+        ])
+        gbr.fit(X_train, y_train, model__sample_weight=sample_weights)
+        rf.fit(X_train, y_train, model__sample_weight=sample_weights)
+    else:
+        gbr = _NumpyBoostedStumps(n_estimators=40, lr=0.12).fit(X_train, y_train, sample_weight=sample_weights)
+        rf = _NumpyRidgeRegressor(alpha=2.0).fit(X_train, y_train, sample_weight=sample_weights)
 
     return {
         "gbr": gbr,

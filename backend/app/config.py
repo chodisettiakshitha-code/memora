@@ -8,6 +8,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def _default_upload_dir() -> str:
+    if os.environ.get("VERCEL"):
+        tmp_dir = Path("/tmp/memora_uploads")
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        return str(tmp_dir)
     candidate = BASE_DIR / "uploads"
     try:
         candidate.mkdir(parents=True, exist_ok=True)
@@ -16,6 +20,16 @@ def _default_upload_dir() -> str:
         tmp_dir = Path("/tmp/memora_uploads")
         tmp_dir.mkdir(parents=True, exist_ok=True)
         return str(tmp_dir)
+
+
+def _default_database_url() -> str:
+    for env_key in ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL"):
+        val = (os.environ.get(env_key) or "").strip()
+        if val:
+            return val
+    if os.environ.get("VERCEL"):
+        return "sqlite:////tmp/memora_ai.db"
+    return f"sqlite:///{(BASE_DIR / 'memora_ai.db').as_posix()}"
 
 
 class Settings(BaseSettings):
@@ -28,7 +42,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "MEMORA AI"
     SECRET_KEY: str = "memora-ai-dev-secret-key-change-in-production-9f8a7b6c"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
-    DATABASE_URL: str = f"sqlite:///{(BASE_DIR / 'memora_ai.db').as_posix()}"
+    DATABASE_URL: str = _default_database_url()
 
     LLM_PROVIDER: str = "none"
     OPENAI_API_KEY: str = ""

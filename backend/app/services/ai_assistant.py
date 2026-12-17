@@ -1,11 +1,18 @@
 import json
+import math
 import re
+from collections import Counter
 from typing import Any, Dict, List, Optional
 
 import httpx
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy.orm import Session
+
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+    HAS_SKLEARN = True
+except ImportError:
+    HAS_SKLEARN = False
 
 from app.config import settings
 from app.models import Assessment, ChatMessage, StudyMaterial, Subject, Topic
@@ -72,9 +79,35 @@ def _retrieve_relevant_chunks(
 
     texts = [c["text"] for c in chunks]
     try:
-        vec = TfidfVectorizer(stop_words="english", max_features=2000)
-        tfidf = vec.fit_transform(texts + [query])
-        sims = cosine_similarity(tfidf[-1], tfidf[:-1]).flatten()
+        if HAS_SKLEARN:
+            vec = TfidfVectorizer(stop_words="english", max_features=2000)
+            tfidf = vec.fit_transform(texts + [query])
+            sims = cosine_similarity(tfidf[-1], tfidf[:-1]).flatten()
+        else:
+            def _tokens(t: str) -> List[str]:
+                return [w for w in re.findall(r"[a-z0-9]{3,}", t.lower())]
+            docs_tok = [_tokens(t) for t in texts]
+            q_tok = _tokens(query)
+            n_docs = len(docs_tok)
+            df: Counter = Counter()
+            for dt in docs_tok:
+                df.update(set(dt))
+            q_tf = Counter(q_tok)
+            sims_list = []
+            for dt in docs_tok:
+                d_tf = Counter(dt)
+                vocab = set(q_tf.keys()) | set(d_tf.keys())
+                dot = sum(
+                    (q_tf[w] * math.log((n_docs + 1) / (df[w] + 1))) *
+                    (d_tf[w] * math.log((n_docs + 1) / (df[w] + 1)))
+                    for w in vocab
+                )
+                qn = math.sqrt(sum((q_tf[w] * math.log((n_docs + 1) / (df[w] + 1))) ** 2 for w in q_tf))
+                dn = math.sqrt(sum((d_tf[w] * math.log((n_docs + 1) / (df[w] + 1))) ** 2 for w in d_tf))
+                sims_list.append(dot / (qn * dn) if qn > 0 and dn > 0 else 0.0)
+            import numpy as np
+            sims = np.array(sims_list, dtype=float)
+
         ranked_indices = sims.argsort()[::-1][:top_k]
         results = []
         for idx in ranked_indices:

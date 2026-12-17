@@ -19,8 +19,7 @@ from app.routers import (
 )
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+def init_db():
     Base.metadata.create_all(bind=engine)
     inspector = inspect(engine)
     if "learning_sessions" in inspector.get_table_names():
@@ -30,6 +29,11 @@ async def lifespan(app: FastAPI):
                 conn.execute(
                     text("ALTER TABLE learning_sessions ADD COLUMN revision_method VARCHAR(40) NOT NULL DEFAULT 'active_recall'")
                 )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
     yield
 
 

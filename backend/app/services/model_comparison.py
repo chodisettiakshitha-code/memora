@@ -3,17 +3,24 @@ from datetime import timezone
 from typing import Any, Dict, List
 
 import numpy as np
-from sklearn.ensemble import GradientBoostingRegressor
-from sklearn.metrics import mean_absolute_error, root_mean_squared_error, roc_auc_score
-from sklearn.neural_network import MLPRegressor
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 from sqlalchemy.orm import Session
+
+try:
+    from sklearn.ensemble import GradientBoostingRegressor
+    from sklearn.metrics import mean_absolute_error, root_mean_squared_error, roc_auc_score
+    from sklearn.neural_network import MLPRegressor
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    HAS_SKLEARN = True
+except ImportError:
+    HAS_SKLEARN = False
 
 from app.models import Assessment, Topic
 from app.services.prediction_engine import (
     _PRIOR_X,
     _PRIOR_Y,
+    _NumpyBoostedStumps,
+    _NumpyRidgeRegressor,
     _difficulty_to_num,
     _forgetting_curve_baseline,
     compute_bkt_mastery,
@@ -130,14 +137,6 @@ def evaluate_scientific_models(db: Session, user_id: int) -> Dict[str, Any]:
     y_aug = np.concatenate([_PRIOR_Y, y_train])
     weights = np.concatenate([np.ones(len(_PRIOR_Y)), np.full(len(y_train), 5.0)])
 
-    gbr_pipe = Pipeline([
-        ("scaler", StandardScaler()),
-        ("gbr", GradientBoostingRegressor(n_estimators=70, max_depth=3, learning_rate=0.07, random_state=42)),
-    ])
-    gbr_pipe.fit(X_aug, y_aug, gbr__sample_weight=weights)
-    ml_preds = np.clip(gbr_pipe.predict(X_test), 0.0, 100.0)
-
-    # Experimental DKT sequential MLP model (10 temporal features including hidden mastery trace)
     dkt_prior_extra = np.column_stack([
         _PRIOR_X,
         _PRIOR_X[:, 1],  # hidden state proxy
@@ -145,12 +144,26 @@ def evaluate_scientific_models(db: Session, user_id: int) -> Dict[str, Any]:
     ])
     X_dkt_train = np.vstack([dkt_prior_extra, np.array([it["dkt_features"] for it in train_items], dtype=float)])
     X_dkt_test = np.array([it["dkt_features"] for it in test_items], dtype=float)
-    dkt_pipe = Pipeline([
-        ("scaler", StandardScaler()),
-        ("mlp", MLPRegressor(hidden_layer_sizes=(32, 16), max_iter=500, random_state=42, alpha=0.5)),
-    ])
-    dkt_pipe.fit(X_dkt_train, y_aug)
-    dkt_preds = np.clip(dkt_pipe.predict(X_dkt_test), 0.0, 100.0)
+
+    if HAS_SKLEARN:
+        gbr_pipe = Pipeline([
+            ("scaler", StandardScaler()),
+            ("gbr", GradientBoostingRegressor(n_estimators=70, max_depth=3, learning_rate=0.07, random_state=42)),
+        ])
+        gbr_pipe.fit(X_aug, y_aug, gbr__sample_weight=weights)
+        ml_preds = np.clip(gbr_pipe.predict(X_test), 0.0, 100.0)
+
+        dkt_pipe = Pipeline([
+            ("scaler", StandardScaler()),
+            ("mlp", MLPRegressor(hidden_layer_sizes=(32, 16), max_iter=500, random_state=42, alpha=0.5)),
+        ])
+        dkt_pipe.fit(X_dkt_train, y_aug)
+        dkt_preds = np.clip(dkt_pipe.predict(X_dkt_test), 0.0, 100.0)
+    else:
+        ml_model = _NumpyBoostedStumps(n_estimators=35, lr=0.12).fit(X_aug, y_aug, sample_weight=weights)
+        ml_preds = np.clip(ml_model.predict(X_test), 0.0, 100.0)
+        dkt_model = _NumpyRidgeRegressor(alpha=3.0).fit(X_dkt_train, y_aug, sample_weight=weights)
+        dkt_preds = np.clip(dkt_model.predict(X_dkt_test), 0.0, 100.0)
 
     ebb_preds = np.array([it["ebbinghaus_pred"] for it in test_items], dtype=float)
     bkt_preds = np.array([it["bkt_pred"] for it in test_items], dtype=float)
@@ -158,13 +171,24 @@ def evaluate_scientific_models(db: Session, user_id: int) -> Dict[str, Any]:
     y_bin = (y_test >= 70.0).astype(int)
     has_both_classes = len(np.unique(y_bin)) == 2
 
+    def _numpy_auc(yt: np.ndarray, yp: np.ndarray) -> float:
+        pos = yp[yt == 1]
+        neg = yp[yt == 0]
+        if len(pos) == 0 or len(neg) == 0:
+            return 0.5
+        wins = sum(float(np.sum(p > neg)) + 0.5 * float(np.sum(p == neg)) for p in pos)
+        return wins / (len(pos) * len(neg))
+
     def score_model(name: str, role: str, preds: np.ndarray) -> Dict[str, Any]:
-        mae = round(float(mean_absolute_error(y_test, preds)), 2)
-        rmse = round(float(root_mean_squared_error(y_test, preds)), 2)
+        mae = round(float(np.mean(np.abs(y_test - preds))), 2)
+        rmse = round(float(np.sqrt(np.mean((y_test - preds) ** 2))), 2)
         probs = np.clip(preds / 100.0, 0.01, 0.99)
         pred_bin = (preds >= 70.0).astype(int)
         acc = round(float(np.mean(pred_bin == y_bin)) * 100.0, 1)
-        auc = round(float(roc_auc_score(y_bin, probs)), 3) if has_both_classes else None
+        if has_both_classes:
+            auc = round(float(roc_auc_score(y_bin, probs)), 3) if HAS_SKLEARN else round(_numpy_auc(y_bin, probs), 3)
+        else:
+            auc = None
         ece = _calibration_error(y_bin, probs)
         return {
             "model_name": name,

@@ -2,7 +2,11 @@ import re
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import fitz  # PyMuPDF
+try:
+    import fitz  # PyMuPDF
+except ImportError:
+    fitz = None
+
 from docx import Document as DocxDocument
 from pptx import Presentation
 
@@ -44,6 +48,15 @@ def extract_text_from_file(file_path: str, file_type: str) -> Tuple[str, List[Di
 
 
 def _extract_pdf(path: Path) -> Tuple[str, List[Dict]]:
+    if fitz is None:
+        from pypdf import PdfReader
+        reader = PdfReader(str(path))
+        pages_text = [page.extract_text() or "" for page in reader.pages]
+        raw_text = _clean_text("\n\n".join(pages_text))
+        if not raw_text:
+            return "", []
+        return raw_text, _segment_plain_text(raw_text)
+
     doc = fitz.open(str(path))
     pages_text = []
     blocks: List[Dict] = []
