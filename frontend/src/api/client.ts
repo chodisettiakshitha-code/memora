@@ -36,11 +36,15 @@ export async function apiRequest<T = any>(
 
   if (!res.ok) {
     let errDetail = `Request failed (${res.status})`;
+    const ct = res.headers.get("content-type") || "";
     try {
       const data = await res.json();
       errDetail = data.detail || data.message || errDetail;
     } catch {
-      // ignore json parse failure
+      if (res.status === 404 && !ct.includes("application/json") && !API_BASE) {
+        errDetail =
+          "API route returned 404. On Vercel, ensure Project Settings -> General -> Root Directory is set to repo root (not 'frontend'), or set VITE_API_URL to your backend URL.";
+      }
     }
     throw new Error(errDetail);
   }
