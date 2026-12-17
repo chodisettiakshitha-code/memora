@@ -121,6 +121,7 @@ def complete_revision(
             user_id=current_user.id,
             topic_id=topic.id,
             session_type="revision",
+            revision_method=payload.revision_method or "active_recall",
             duration_minutes=payload.duration_minutes,
             notes=payload.notes or "Completed adaptive revision task",
             completed=True,

@@ -12,6 +12,7 @@ from app.routers import (
     dashboard_router,
     materials_router,
     onboarding_router,
+    research_router,
     revisions_router,
     topics_router,
 )
@@ -47,6 +48,7 @@ app.include_router(analytics_router.router)
 app.include_router(revisions_router.router)
 app.include_router(assistant_router.router)
 app.include_router(dashboard_router.router)
+app.include_router(research_router.router)
 
 
 @app.get("/api/health")

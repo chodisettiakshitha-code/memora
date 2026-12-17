@@ -9,6 +9,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { LandingPage } from "./pages/LandingPage";
 import { MyLearningPage } from "./pages/MyLearningPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
+import { ResearchLabPage } from "./pages/ResearchLabPage";
 import { RevisionPlannerPage } from "./pages/RevisionPlannerPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TopicDetailsPage } from "./pages/TopicDetailsPage";
@@ -95,6 +96,14 @@ export const App: React.FC = () => {
             element={
               <ProtectedRoute>
                 <RevisionPlannerPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/research"
+            element={
+              <ProtectedRoute>
+                <ResearchLabPage />
               </ProtectedRoute>
             }
           />

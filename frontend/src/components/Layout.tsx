@@ -8,6 +8,7 @@ import {
   CalendarClock,
   ClipboardCheck,
   FileUp,
+  FlaskConical,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { to: "/assessments", label: "Assessments", icon: ClipboardCheck },
   { to: "/analytics", label: "Knowledge Analytics", icon: BarChart3 },
   { to: "/revisions", label: "Revision Planner", icon: CalendarClock },
+  { to: "/research", label: "Research Lab", icon: FlaskConical },
   { to: "/assistant", label: "AI Assistant", icon: Sparkles },
   { to: "/settings", label: "Settings", icon: Settings },
 ];

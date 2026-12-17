@@ -293,3 +293,100 @@ def test_full_memora_workflow():
     demo_resp = client.post("/api/auth/demo-login")
     assert demo_resp.status_code == 200
     assert demo_resp.json()["user"]["is_demo"] is True
+    demo_headers = {"Authorization": f"Bearer {demo_resp.json()['access_token']}"}
+
+    # 9. Advanced Research Upgrade verification
+    # Add a second manual topic for Student A to test Concept Dependency Graph & Impact Analysis
+    t2_resp = client.post(
+        "/api/topics",
+        headers=headers_a,
+        json={
+            "name": "Neural Network Backpropagation",
+            "subject_id": ml_subj_id,
+            "description": "Chain rule gradient backpropagation across deep layers",
+            "source_excerpt": "Backpropagation applies the chain rule using gradient descent.",
+            "subtopics": ["Chain Rule", "ReLU Activation"],
+        },
+    )
+    assert t2_resp.status_code == 200
+    topic2_id = t2_resp.json()["id"]
+
+    dep_resp = client.post(
+        "/api/research/dependencies",
+        headers=headers_a,
+        json={
+            "prerequisite_topic_id": topic_id,
+            "dependent_topic_id": topic2_id,
+            "strength": 0.9,
+            "rationale": "Gradient descent is foundational for backpropagation.",
+        },
+    )
+    assert dep_resp.status_code == 200
+    assert len(dep_resp.json()["edges"]) >= 1
+
+    # Forgetting Risk & XAI
+    risks_a = client.get("/api/research/risk-predictions", headers=headers_a).json()
+    assert len(risks_a["topics"]) == 2
+    t2_risk = next(x for x in risks_a["topics"] if x["topic_id"] == topic2_id)
+    assert t2_risk["risk_level"] == "Insufficient Data"
+    assert "explainable_ai" in t2_risk
+
+    # What-If Simulator on calibrated topic_id
+    for scen in ("wait_days", "revise_today", "practice_n_times", "best_topic_first"):
+        sim_r = client.post(
+            "/api/research/what-if",
+            headers=headers_a,
+            json={"topic_id": topic_id, "scenario": scen, "days_ahead": 7, "practice_count": 3},
+        )
+        assert sim_r.status_code == 200
+        assert "disclaimer" in sim_r.json()
+
+    # Chronological Model Comparison: honest insufficient_data for Student A (fewer than 4 pairs),
+    # and full chronological evaluation for Demo account (which has >= 4 sequential pairs)
+    mc_a = client.get("/api/research/model-comparison", headers=headers_a).json()
+    assert mc_a["data_status"] == "insufficient_data"
+
+    mc_demo = client.get("/api/research/model-comparison", headers=demo_headers).json()
+    assert mc_demo["data_status"] == "evaluated"
+    assert len(mc_demo["models"]) == 4
+
+    # Revision Effectiveness Intelligence
+    rev_intel = client.get("/api/research/revision-effectiveness", headers=demo_headers).json()
+    assert "method_effectiveness" in rev_intel
+
+    # Learning Experiment Mode: informed consent, observation recording, withdrawal
+    exp_init = client.get("/api/research/experiment", headers=headers_a).json()
+    assert exp_init["enrolled"] is False
+
+    exp_join = client.post(
+        "/api/research/experiment/consent",
+        headers=headers_a,
+        json={"consent_given": True, "preferred_arm": "adaptive"},
+    )
+    assert exp_join.status_code == 200
+    assert exp_join.json()["enrolled"] is True
+    assert exp_join.json()["anonymized_participant_id"].startswith("PART-")
+
+    # Submitting gen2 assessment while enrolled logs an authentic observation
+    qs2 = gen2.json()["questions"]
+    sub2 = client.post(
+        f"/api/assessments/{gen2.json()['assessment']['id']}/submit",
+        headers=headers_a,
+        json={
+            "answers": [
+                {
+                    "question_id": q["id"],
+                    "student_answer": q["options"][0] if q["options"] else "Gradient descent",
+                    "response_time_sec": 11.0,
+                }
+                for q in qs2
+            ]
+        },
+    )
+    assert sub2.status_code == 200
+    exp_after = client.get("/api/research/experiment", headers=headers_a).json()
+    assert len(exp_after["observations"]) == 1
+
+    exp_withdraw = client.post("/api/research/experiment/withdraw", headers=headers_a)
+    assert exp_withdraw.status_code == 200
+    assert exp_withdraw.json()["enrolled"] is False

@@ -122,6 +122,7 @@ class SubtopicUpdate(BaseModel):
 
 class LearningSessionCreate(BaseModel):
     session_type: str = "revision"
+    revision_method: str = "active_recall"  # active_recall, quiz_practice, notes_review, flashcards
     duration_minutes: int = Field(default=25, ge=1, le=600)
     notes: Optional[str] = None
     completed: bool = True
@@ -149,6 +150,7 @@ class SubmitAssessmentRequest(BaseModel):
 # --- Revisions ---
 class CompleteRevisionRequest(BaseModel):
     duration_minutes: int = Field(default=20, ge=1, le=300)
+    revision_method: str = "active_recall"
     notes: Optional[str] = None
 
 
@@ -157,3 +159,23 @@ class AssistantQueryRequest(BaseModel):
     message: str = Field(..., min_length=1)
     topic_id: Optional[int] = None
     action: str = "chat"  # chat, explain, summarize, practice_questions, flashcards, weak_topics, revision_reason
+
+
+# --- Research Upgrade ---
+class DependencyCreateRequest(BaseModel):
+    prerequisite_topic_id: int
+    dependent_topic_id: int
+    strength: float = Field(default=0.8, ge=0.1, le=1.0)
+    rationale: str = ""
+
+
+class WhatIfSimulationRequest(BaseModel):
+    topic_id: int
+    scenario: str  # wait_days | revise_today | practice_n_times | best_topic_first
+    days_ahead: int = Field(default=7, ge=1, le=60)
+    practice_count: int = Field(default=3, ge=1, le=10)
+
+
+class ExperimentConsentRequest(BaseModel):
+    consent_given: bool
+    preferred_arm: Optional[str] = None  # adaptive | fixed (random/balanced if omitted)

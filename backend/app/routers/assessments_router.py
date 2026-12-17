@@ -9,6 +9,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models import Assessment, Question, StudentAnswer, Subject, Topic, User
 from app.schemas import GenerateAssessmentRequest, SubmitAssessmentRequest
+from app.services.experiment_service import record_experiment_observation_if_enrolled
 from app.services.prediction_engine import predict_topic_retention
 from app.services.question_generator import evaluate_student_answer, generate_questions_for_topic
 from app.services.revision_planner import update_adaptive_schedule_for_topic
@@ -311,6 +312,7 @@ def submit_assessment(
     if topic:
         prediction = predict_topic_retention(db, topic, persist_record=True, now=now)
         updated_schedule = update_adaptive_schedule_for_topic(db, topic)
+        record_experiment_observation_if_enrolled(db, current_user.id, topic, score_pct)
 
     return {
         "assessment_id": assessment.id,

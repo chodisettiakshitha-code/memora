@@ -147,6 +147,7 @@ class LearningSession(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     topic_id = Column(Integer, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True)
     session_type = Column(String(40), default="initial_study", nullable=False)  # initial_study, revision, practice
+    revision_method = Column(String(40), default="active_recall", nullable=False)  # active_recall, quiz_practice, notes_review, flashcards
     duration_minutes = Column(Integer, default=30, nullable=False)
     notes = Column(Text, nullable=True)
     completed = Column(Boolean, default=True, nullable=False)
@@ -287,3 +288,47 @@ class ChatMessage(Base):
     citations_json = Column(Text, nullable=False, default="[]")
     is_external_explanation = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ConceptDependency(Base):
+    __tablename__ = "concept_dependencies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_id = Column(Integer, ForeignKey("subjects.id", ondelete="SET NULL"), nullable=True, index=True)
+    prerequisite_topic_id = Column(Integer, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True)
+    dependent_topic_id = Column(Integer, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True)
+    strength = Column(Float, default=0.8, nullable=False)
+    rationale = Column(Text, nullable=False, default="")
+    is_auto_inferred = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ExperimentEnrollment(Base):
+    __tablename__ = "experiment_enrollments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    consent_given = Column(Boolean, default=False, nullable=False)
+    consent_timestamp = Column(DateTime(timezone=True), nullable=True)
+    anonymized_participant_id = Column(String(64), unique=True, nullable=False)
+    assigned_arm = Column(String(30), default="adaptive", nullable=False)  # adaptive | fixed
+    study_protocol = Column(String(80), default="Adaptive vs Fixed Spaced Recall v1", nullable=False)
+    withdrawn = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ExperimentObservation(Base):
+    __tablename__ = "experiment_observations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    enrollment_id = Column(Integer, ForeignKey("experiment_enrollments.id", ondelete="CASCADE"), nullable=False, index=True)
+    topic_id = Column(Integer, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True)
+    arm = Column(String(30), nullable=False)  # adaptive | fixed
+    revision_method = Column(String(40), default="active_recall", nullable=False)
+    pre_score = Column(Float, nullable=True)
+    post_score = Column(Float, nullable=True)
+    delayed_score = Column(Float, nullable=True)
+    interval_days = Column(Float, default=0.0, nullable=False)
+    recorded_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

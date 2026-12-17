@@ -285,8 +285,44 @@ export const TopicDetailsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right 4 cols: Next Action, Related Concepts, Timeline */}
+          {/* Right 4 cols: Next Action, Forgetting Risk XAI, Dependency Impact, Related Concepts, Timeline */}
         <div className="space-y-6 lg:col-span-4">
+          {topic.forgetting_risk ? (
+            <div className="memora-card p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Forgetting Risk &amp; XAI</h3>
+                <span className="rounded-full bg-[#6558E8]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6558E8]">
+                  {topic.forgetting_risk.risk_level}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+                {topic.forgetting_risk.explainable_ai?.why_at_risk}
+              </p>
+              <p className="mt-2 text-[11px] text-slate-500">
+                {topic.forgetting_risk.explainable_ai?.confidence_statement}
+              </p>
+              <p className="mt-1.5 text-[11px] italic text-slate-400">
+                {topic.forgetting_risk.explainable_ai?.measured_vs_predicted_note}
+              </p>
+              <Link to="/research" className="mt-3 inline-block text-xs font-medium text-[#6558E8] hover:underline">
+                Open What-If Simulator &amp; Full XAI →
+              </Link>
+            </div>
+          ) : null}
+
+          {topic.dependency_impact && topic.dependency_impact.length > 0 ? (
+            <div className="memora-card border-[#E35D6A]/30 bg-[#E35D6A]/5 p-5">
+              <h3 className="text-sm font-semibold text-[#E35D6A]">Dependency Impact Alert</h3>
+              <div className="mt-2 space-y-2 text-xs">
+                {topic.dependency_impact.map((al: any, idx: number) => (
+                  <p key={idx} className="text-slate-700 dark:text-slate-200">
+                    {al.recommended_action}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="memora-card border-[#6558E8]/30 p-5">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <CalendarClock className="h-4 w-4 text-[#6558E8]" /> Recommended Next Action

@@ -15,6 +15,7 @@ from app.models import (
     Topic,
     User,
 )
+from app.services.concept_graph import auto_infer_dependencies
 from app.services.prediction_engine import predict_topic_retention
 from app.services.revision_planner import update_adaptive_schedule_for_topic
 
@@ -217,10 +218,22 @@ def ensure_demo_account(db: Session) -> User:
 
                 # Persist a historical retention point at each assessment date
                 predict_topic_retention(db, topic, persist_record=True, now=assess_dt)
+                if idx == 1:
+                    db.add(LearningSession(
+                        user_id=demo_user.id,
+                        topic_id=topic.id,
+                        session_type="revision",
+                        revision_method="active_recall" if "Gradient" in t_name else ("quiz_practice" if "Dynamic" in t_name else "notes_review"),
+                        duration_minutes=25,
+                        notes="Demo mode spaced revision session",
+                        completed=True,
+                        session_date=assess_dt - timedelta(hours=6),
+                    ))
 
             # Final current-time retention & adaptive revision schedule
             predict_topic_retention(db, topic, persist_record=True, now=now)
             update_adaptive_schedule_for_topic(db, topic)
 
+    auto_infer_dependencies(db, demo_user.id)
     db.commit()
     return demo_user

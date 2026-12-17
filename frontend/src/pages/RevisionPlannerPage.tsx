@@ -26,6 +26,7 @@ export const RevisionPlannerPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedPractice, setExpandedPractice] = useState<Record<number, boolean>>({});
+  const [methodByTask, setMethodByTask] = useState<Record<number, string>>({});
   const [completingId, setCompletingId] = useState<number | null>(null);
 
   const loadPlanner = async () => {
@@ -57,7 +58,11 @@ export const RevisionPlannerPage: React.FC = () => {
     try {
       await apiRequest(`/api/revisions/${task.id}/complete`, {
         method: "POST",
-        body: JSON.stringify({ duration_minutes: 20, notes: "Adaptive revision completed" }),
+        body: JSON.stringify({
+          duration_minutes: 20,
+          revision_method: methodByTask[task.id] || "active_recall",
+          notes: "Adaptive revision completed",
+        }),
       });
       if (launchQuiz) {
         navigate(`/assessments?topicId=${task.topic_id}`);
@@ -94,7 +99,18 @@ export const RevisionPlannerPage: React.FC = () => {
           </div>
 
           {!isCompleted ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={methodByTask[task.id] || "active_recall"}
+                onChange={(e) => setMethodByTask((prev) => ({ ...prev, [task.id]: e.target.value }))}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                title="Revision method tracked for Revision Effectiveness Intelligence"
+              >
+                <option value="active_recall">Active Recall</option>
+                <option value="quiz_practice">Quiz Practice</option>
+                <option value="flashcards">Flashcards</option>
+                <option value="notes_review">Notes Review</option>
+              </select>
               <button
                 onClick={() => handleCompleteAndReassess(task, false)}
                 disabled={completingId === task.id}

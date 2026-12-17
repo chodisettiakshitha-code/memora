@@ -18,6 +18,8 @@ from app.models import (
     User,
 )
 from app.schemas import LearningSessionCreate, SubtopicCreate, SubtopicUpdate, TopicCreate, TopicUpdate
+from app.services.concept_graph import get_concept_graph
+from app.services.forgetting_risk import compute_topic_forgetting_risk
 from app.services.prediction_engine import predict_topic_retention
 from app.services.revision_planner import update_adaptive_schedule_for_topic
 
@@ -202,6 +204,13 @@ def _serialize_topic(topic: Topic, db: Session, include_details: bool = False) -
             for r in related
         ]
         data["timeline"] = timeline
+        data["forgetting_risk"] = compute_topic_forgetting_risk(db, topic)
+        subj_graph = get_concept_graph(db, topic.user_id, subject_id=topic.subject_id)
+        data["dependency_impact"] = [
+            alert for alert in subj_graph["impact_alerts"]
+            if alert["foundation_topic_id"] == topic.id
+            or any(a["topic_id"] == topic.id for a in alert["affected_concepts"])
+        ]
 
     return data
 
@@ -400,6 +409,7 @@ def log_learning_session(
         user_id=current_user.id,
         topic_id=topic.id,
         session_type=payload.session_type,
+        revision_method=payload.revision_method or "active_recall",
         duration_minutes=payload.duration_minutes,
         notes=payload.notes,
         completed=payload.completed,
