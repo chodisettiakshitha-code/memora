@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from app.config import settings
 from app.database import Base, engine
@@ -21,6 +22,14 @@ from app.routers import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    if "learning_sessions" in inspector.get_table_names():
+        cols = {c["name"] for c in inspector.get_columns("learning_sessions")}
+        if "revision_method" not in cols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE learning_sessions ADD COLUMN revision_method VARCHAR(40) NOT NULL DEFAULT 'active_recall'")
+                )
     yield
 
 
