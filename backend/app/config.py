@@ -1,9 +1,21 @@
+import os
 from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _default_upload_dir() -> str:
+    candidate = BASE_DIR / "uploads"
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        return str(candidate)
+    except OSError:
+        tmp_dir = Path("/tmp/memora_uploads")
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        return str(tmp_dir)
 
 
 class Settings(BaseSettings):
@@ -24,8 +36,18 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.0-flash"
 
-    UPLOAD_DIR: str = str(BASE_DIR / "uploads")
+    UPLOAD_DIR: str = _default_upload_dir()
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+    CORS_ORIGIN_REGEX: str = r"https://.*\.vercel\.app"
+
+    @property
+    def normalized_database_url(self) -> str:
+        url = (self.DATABASE_URL or "").strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg2://" + url[len("postgres://"):]
+        if url.startswith("postgresql://") and "+psycopg2" not in url and "+psycopg" not in url:
+            return "postgresql+psycopg2://" + url[len("postgresql://"):]
+        return url
 
     @property
     def cors_origin_list(self) -> List[str]:
@@ -37,4 +59,8 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
+try:
+    Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
+except OSError:
+    settings.UPLOAD_DIR = "/tmp/memora_uploads"
+    Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
